@@ -9,6 +9,7 @@ O projeto visa agregar as informações disponíveis em sites de aluguel em um �
 - [VivaReal](https://vivareal.com.br/)
 - [ZAP Imóveis](https://www.zapimoveis.com.br/)
 - [QuintoAndar](https://www.quintoandar.com.br/)
+- [OLX](https://www.olx.com.br/) via feed autorizado
 
 ## Requisitos
 
@@ -97,6 +98,7 @@ poetry run scrapy crawl viva_real
 | VivaReal | `vr` | `viva_real` |
 | ZAP Imóveis | `zap` | `zap` |
 | QuintoAndar | `qa` | `quinto_andar` |
+| OLX | `olx` com `--config` | `olx` |
 
 O script e o crawler usam o mesmo Redis. Se estiver usando bancos externos, defina `REDIS_URL` e `MONGODB_URI` no ambiente. Reserve uma instância Redis para o crawler e permita somente clientes confiáveis, pois o agendador lê requisições serializadas dessa instância.
 
@@ -126,7 +128,47 @@ poetry run python watch_rio.py --mac-notification
 
 Para repetir uma consulta autorizada, use `poetry run python run_spider.py vr --config data/viva_real.json --every-minutes 15` com um intervalo permitido pela fonte. O monitor ordena por data os anúncios já coletados. Para buscar primeiro os anúncios mais recentes no portal, a fonte precisa fornecer ordenação por publicação no arquivo de consulta.
 
-O monitor funciona também no terminal sem `--mac-notification`. Para QuintoAndar, usa o total publicado. Para Viva Real e ZAP, soma aluguel, condomínio e o IPTU anual informado dividido por 12. Valores ausentes impedem a confirmação do orçamento. O terminal mostra o link do anúncio junto do alerta.
+O monitor funciona também no terminal sem `--mac-notification`. Para QuintoAndar e OLX, usa o total mensal fornecido pela fonte. Para Viva Real e ZAP, soma aluguel, condomínio e o IPTU anual informado dividido por 12. Valores ausentes impedem a confirmação do orçamento. O terminal mostra o link do anúncio junto do alerta.
+
+### Feed OLX
+
+A OLX exige autorização para coleta automatizada. O spider `olx` consulta um feed HTTPS autorizado de imóveis para aluguel. Ele requer uma configuração própria e grava os anúncios na coleção `olx`, que o monitor do Rio já consulta. [Termos da OLX](https://ajuda.olx.com.br/s/article/termos-e-condicoes-de-uso)
+
+No arquivo de configuração, substitua a URL de exemplo pela do feed. Inclua `data.headers` se o provedor exigir cabeçalhos.
+
+```json
+{"data": {"url": "https://feed.example/olx-rio"}}
+```
+
+O feed deve devolver uma lista de anúncios de aluguel. Use valores em reais e metros quadrados. Envie o total mensal com aluguel e encargos quando a fonte puder confirmá-lo. O monitor só alerta quando esse total estiver disponível. Envie `published_at` em ISO 8601, com fuso horário, quando a data de publicação estiver disponível.
+
+```json
+{
+  "listings": [
+    {
+      "id": "123",
+      "url": "https://rj.olx.com.br/imoveis/anuncio-exemplo-123",
+      "city": "Rio de Janeiro",
+      "neighborhood": "Botafogo",
+      "property_type": "apartamento",
+      "area_m2": 40,
+      "monthly_rent_brl": 4300,
+      "monthly_total_brl": 5200,
+      "published_at": "2026-01-01T09:30:00-03:00"
+    }
+  ]
+}
+```
+
+Com o `.env` carregado, execute o crawler, o enfileirador e o monitor em terminais separados.
+
+```sh
+poetry run scrapy crawl olx
+poetry run python run_spider.py olx --config /caminho/olx-rio.json
+poetry run python watch_rio.py
+```
+
+Para repetir a consulta, use `--every-minutes` com um intervalo permitido pelo provedor. O app da OLX também oferece [alertas de buscas salvas](https://ajuda.olx.com.br/s/article/favoritos-buscas-anuncios).
 
 # License
 

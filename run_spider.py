@@ -14,6 +14,7 @@ keyword_to_params = {
     "vr": "viva_real",
     "zap": "zap",
     "qa": "quinto_andar",
+    "olx": "olx",
 }
 
 
@@ -24,6 +25,8 @@ def main():
     parser.add_argument("--config", type=Path, help="Use a custom request JSON file.")
     parser.add_argument("--every-minutes", type=int, help="Repeat an authorized custom search at this interval.")
     args = parser.parse_args()
+    if args.keyword == "olx" and not args.config:
+        parser.error("OLX requires --config for an authorized listings feed.")
     if args.every_minutes is not None and (not args.config or args.every_minutes <= 0):
         parser.error("--every-minutes needs a positive interval and a custom --config.")
 

@@ -19,7 +19,7 @@ NEIGHBORHOODS = {
     "botafogo", "copacabana", "flamengo", "gavea", "horto", "ipanema",
     "jardim botanico", "leblon", "leme", "urca",
 }
-SOURCES = ("quinto_andar", "viva_real", "zap")
+SOURCES = ("quinto_andar", "viva_real", "zap", "olx")
 RESIDENTIAL_TYPES = {
     "apartment", "apartamento", "casa", "condominium", "country_house",
     "cobertura", "flat", "home", "house", "kitnet", "loft", "penthouse",
