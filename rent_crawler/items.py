@@ -59,6 +59,7 @@ class Media(Item):
 
 class RentalProperty(Item):
     code = Field(serializer=str)
+    published_at = Field()
     address = Field(serializer=Address)
     prices = Field(serializer=Prices)
     details = Field(serializer=Details)

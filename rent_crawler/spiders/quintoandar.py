@@ -1,3 +1,5 @@
+from dataclasses import asdict
+
 import scrapy
 
 from rent_crawler.pages import QuintoAndarPropertyHit, QuintoAndarListPage, QuintoAndarPropertyPage
@@ -38,23 +40,25 @@ class QuintoAndarSpider(PageCrawlSpider):
             cb_kwargs=params.page_data
         )
 
-    def parse(self, response, page: QuintoAndarListPage, **kwargs):
+    def parse(self, response, **kwargs):
         self.logger.info('Scraping page %d/%d', kwargs['page_number'], kwargs['total_pages'])
-        for i, (url, hit) in enumerate(zip(page.property_urls, page.properties), start=1):
+        page = QuintoAndarListPage(response.json())
+        property_urls = page.property_urls
+        for url, hit in zip(property_urls, page.properties):
             yield {
                 'data': {
                     'url': url,
-                    'hit': hit
+                    'hit': asdict(hit)
                 },
                 'params': {
-                    'page_size': len(page.property_urls),
+                    'page_size': len(property_urls),
                     'page_number': kwargs['page_number'],
                     'total_pages': kwargs['total_pages'],
                 }
             }
 
-    def parse_page(self, response, page: QuintoAndarPropertyPage, **kwargs):
+    def parse_page(self, response, **kwargs):
         try:
-            return page.to_item()
-        except Exception as e:
-            self.logger.exception("An error occurred for url %s", response.url, e)
+            return QuintoAndarPropertyPage(response).to_item()
+        except Exception:
+            self.logger.exception("An error occurred for url %s", response.url)

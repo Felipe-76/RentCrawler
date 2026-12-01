@@ -36,6 +36,10 @@ class PageCrawlParams:
 
 class PageCrawlSpider(RedisSpider, ABC):
 
+    async def start(self):
+        for request in self.next_requests():
+            yield request
+
     def make_request_from_data(self, data):
         params = self._decode_data_from_redis(data)
         self.logger.info('Crawl params: %s', params)
@@ -61,13 +65,12 @@ class PageCrawlSpider(RedisSpider, ABC):
     def page_request(self, params):
         pass
 
-    # noinspection PyMethodOverriding
     @abstractmethod
-    def parse(self, response, page, **kwargs):
+    def parse(self, response, **kwargs):
         pass
 
     @abstractmethod
-    def parse_page(self, response, page, **kwargs):
+    def parse_page(self, response, **kwargs):
         pass
 
 
@@ -97,12 +100,12 @@ class BaseVrZapSpider(PageCrawlSpider):
                 cb_kwargs={'page_number': page + 1, 'total_pages': total}
             )
 
-    def parse(self, response, page: VRZapListPage, **kwargs):
+    def parse(self, response, **kwargs):
         self.logger.info('Scraping page %d/%d', kwargs['page_number'], kwargs['total_pages'])
-        yield from page.to_item()
+        yield from VRZapListPage(response.json()).to_item(self.site_url)
 
     def page_request(self, params):
         raise NotImplementedError()
 
-    def parse_page(self, response, page, **kwargs):
+    def parse_page(self, response, **kwargs):
         raise NotImplementedError()

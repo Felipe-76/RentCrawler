@@ -1,4 +1,5 @@
 import datetime
+import json
 
 import scrapy
 from scrapy_redis import get_redis_from_settings
@@ -22,4 +23,8 @@ class RedisStatsExporter:
         for key, value in stats.items():
             if isinstance(value, datetime.datetime):
                 value = value.isoformat()
+            elif isinstance(value, bool):
+                value = int(value)
+            elif not isinstance(value, (bytes, str, int, float)):
+                value = json.dumps(value, default=str)
             self.server.hset(spider_key, key, value)

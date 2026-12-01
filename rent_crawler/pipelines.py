@@ -2,6 +2,7 @@
 import datetime
 import logging
 
+from itemadapter import ItemAdapter
 from pymongo.mongo_client import MongoClient
 from pymongo.read_preferences import ReadPreference
 from scrapy.exceptions import DropItem
@@ -59,14 +60,18 @@ class RentItemPipeline:
             spider.logger.warning(f"Error {ex}")
 
         try:
-            item = dict(item)
-            item["scrapped_at"] = datetime.datetime.utcnow()
+            item = ItemAdapter(item).asdict()
+            item["scrapped_at"] = datetime.datetime.now(datetime.UTC)
         except TypeError:
             spider.logger.warning(f"Failed to serialize item: {item}")
 
         try:
             key = {self.unique_key: item[self.unique_key]}
-            self.collection.update_one(key, {'$set': item}, upsert=True)
+            self.collection.update_one(
+                key,
+                {'$set': item, '$setOnInsert': {'first_seen_at': item['scrapped_at']}},
+                upsert=True,
+            )
             self.logger.debug("Stored item in MongoDB")
             self.stats.inc_value('mongodb/items_saved')
         except Exception as e:

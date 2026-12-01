@@ -12,10 +12,9 @@ O projeto visa agregar as informações disponíveis em sites de aluguel em um �
 
 ## Requisitos
 
-- Python 3.8+
+- Python 3.11+ (o projeto indica Python 3.12 para pyenv)
 - Poetry
-- MongoDB
-- Redis
+- Docker Compose v2 para executar MongoDB e Redis localmente
 
 ## Execução
 
@@ -57,45 +56,75 @@ Mais informações em:
 - https://docs.scrapy.org/en/latest/topics/developer-tools.html#the-network-tool
 - https://docs.scrapy.org/en/latest/topics/dynamic-content.html
 
-## Docker
+## Configuração local
 
-Para subir uma instância local do Redis/MongoDB e salvar o resultado do crawler, configure os parâmetros necessários via arquivo `.env`:
-
-```sh
-MONGO_INITDB_DATABASE: rent
-MONGO_INITDB_ROOT_USERNAME: root
-MONGO_INITDB_ROOT_PASSWORD: pass
-
-ME_CONFIG_MONGODB_SERVER: mongodb
-ME_CONFIG_MONGODB_ADMINUSERNAME: root
-ME_CONFIG_MONGODB_ADMINPASSWORD: pass
-
-REDIS_PASSWORD: root
-```
-
-Depois execute:
+Na raiz do projeto, crie o arquivo `.env` uma vez com senhas aleatórias. Se já existir um volume MongoDB, use as credenciais com que ele foi inicializado.
 
 ```sh
-docker-compose up -d
+(
+  umask 077
+  set -C
+  cat > .env <<EOF
+MONGO_INITDB_DATABASE=rent
+MONGO_INITDB_ROOT_USERNAME=root
+MONGO_INITDB_ROOT_PASSWORD=$(openssl rand -hex 24)
+REDIS_PASSWORD=$(openssl rand -hex 24)
+EOF
+)
 ```
 
-Após essa configuração os seguintes endpoints estarão disponíveis:
+```sh
+docker compose up -d
+poetry install
+```
 
-- MongoDB: `mongodb://root:pass@localhost:27017`
-- Redis:  `redis://root@localhost:9001/0`
-- Mongo Express: `http://localhost:8082`
+O Redis (`127.0.0.1:6379`) e o MongoDB (`127.0.0.1:27017`) ficam acessíveis somente pela máquina local. Se você já tiver iniciado o Compose antigo, use `docker compose up -d --remove-orphans` para remover o contêiner antigo do Mongo Express.
 
 ## Rodar
 
-```
-python run_spider vr
+Carregue o `.env` na sessão do terminal e enfileire a busca. Para o primeiro teste, ajuste `params.total_pages` para `1` no JSON do site escolhido.
+
+```sh
+set -a
+. ./.env
+set +a
+poetry run python run_spider.py vr
+poetry run scrapy crawl viva_real
 ```
 
-### Dependências
+| Site | Argumento de `run_spider.py` | Spider e coleção no MongoDB |
+| --- | --- | --- |
+| VivaReal | `vr` | `viva_real` |
+| ZAP Imóveis | `zap` | `zap` |
+| QuintoAndar | `qa` | `quinto_andar` |
 
+O script e o crawler usam o mesmo Redis. Se estiver usando bancos externos, defina `REDIS_URL` e `MONGODB_URI` no ambiente. Reserve uma instância Redis para o crawler e permita somente clientes confiáveis, pois o agendador lê requisições serializadas dessa instância.
+
+O crawler fica aguardando novos trabalhos no Redis. Para consultar as listagens, abra o shell do MongoDB em outro terminal. Informe a senha do MongoDB quando o shell solicitar.
+
+```sh
+docker compose exec mongodb mongosh --username root --authenticationDatabase admin rent --password
 ```
-poetry install --with=dev
+
+```js
+db.viva_real.findOne()
 ```
+
+## Alertas de aluguel na Zona Sul do Rio
+
+O monitor procura imóveis residenciais com **40 m² ou mais** e **custo mensal abaixo de R$ 5.400** em Copacabana, Botafogo, Gávea, Jardim Botânico, Ipanema, Leblon, Flamengo, Urca, Leme e Horto. Ele verifica o MongoDB a cada 20 segundos e mostra primeiro os anúncios mais recentes. A janela padrão é de quatro horas, usando a data de publicação quando disponível ou o primeiro registro no banco. Cada anúncio gera um alerta por portal, salvo na coleção `rio_alerts`.
+
+Para receber avisos no celular sem depender do computador, use **Criar alerta** no [ZAP](https://ajuda.zapimoveis.com.br/s/article/criar-alerta-e-salvar-busca), no [Viva Real](https://www.vivareal.com.br/aluguel/rj/rio-de-janeiro/zona-sul/) e no [QuintoAndar](https://www.quintoandar.com.br/ajuda/artigo/como-funciona-a-busca-por-imovel-para-alugar-2PkMszVIrE8sDVDLxRO6zr). Se o filtro do portal limitar só o aluguel, confira o total com os encargos antes de marcar a visita. Se Horto não aparecer como bairro, procure pela região no mapa de Jardim Botânico.
+
+Os arquivos JSON incluídos no repositório consultam São Paulo. Para usar o crawler no Rio, forneça um JSON de uma fonte autorizada com os filtros de localização e a ordenação por data de publicação dessa fonte. O exemplo abaixo usa um arquivo Viva Real fornecido pelo operador. Execute os comandos em terminais separados com o `.env` carregado. Use um único processo de enfileiramento por portal e siga o intervalo permitido pela fonte.
+
+```sh
+poetry run scrapy crawl viva_real
+poetry run python run_spider.py vr --config /caminho/rio-viva-real.json --every-minutes 15
+poetry run python watch_rio.py --mac-notification
+```
+
+O monitor funciona também no terminal sem `--mac-notification`. Para QuintoAndar, usa o total publicado. Para Viva Real e ZAP, soma aluguel, condomínio e o IPTU anual informado dividido por 12. Valores ausentes impedem a confirmação do orçamento. O terminal mostra o link do anúncio junto do alerta.
 
 # License
 

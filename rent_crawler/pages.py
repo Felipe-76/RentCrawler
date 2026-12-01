@@ -3,13 +3,12 @@ import itertools
 import json
 from dataclasses import dataclass
 from datetime import datetime
+from urllib.parse import urljoin
 
 import pytz
 from itemloaders import ItemLoader
-from web_poet import WebPage
 
 from rent_crawler.items import QuintoAndarProperty, QuintoAndarTextDetails, VRZapProperty, VRZapDetails, VRZapPrice
-from rent_crawler.providers import BodyJson
 
 
 @dataclass
@@ -50,8 +49,8 @@ class QuintoAndarPropertyHit:
         return {'id': hashlib.sha1(serialized_data).hexdigest()}
 
 
-class QuintoAndarListPage(WebPage):
-    def __init__(self, data: BodyJson):
+class QuintoAndarListPage:
+    def __init__(self, data: dict):
         self.data = data
 
     @property
@@ -79,11 +78,13 @@ class QuintoAndarListPage(WebPage):
             yield item
 
 
-class QuintoAndarPropertyPage(WebPage):
+class QuintoAndarPropertyPage:
+    def __init__(self, response):
+        self.response = response
 
     @property
     def name(self):
-        return self.css("h1.CozyTypography::text").get()
+        return self.response.css("h1.CozyTypography::text").get()
 
     @property
     def address(self):
@@ -202,9 +203,12 @@ class QuintoAndarPropertyPage(WebPage):
 
     @property
     def publication_date(self):
-        def parse_date(input_date, date_fmt='%Y-%m-%dT%H:%M:%S.%f%z', tz='America/Sao_Paulo'):
-            input_datetime = datetime.strptime(input_date, date_fmt)
-            input_datetime = input_datetime.replace(tzinfo=pytz.utc)
+        def parse_date(input_date, tz='America/Sao_Paulo'):
+            if not input_date:
+                return None
+            input_datetime = datetime.fromisoformat(input_date)
+            if input_datetime.tzinfo is None:
+                input_datetime = input_datetime.replace(tzinfo=pytz.utc)
             result_datetime = input_datetime.astimezone(pytz.timezone(tz))
             return result_datetime.isoformat()
 
@@ -218,7 +222,7 @@ class QuintoAndarPropertyPage(WebPage):
 
     @property
     def json_data(self):
-        next_data = self.css('#__NEXT_DATA__::text').get()
+        next_data = self.response.css('#__NEXT_DATA__::text').get()
         json_data = json.loads(next_data)
         props_data = json_data.get('props', {})
         page_props = props_data.get('pageProps', {})
@@ -228,13 +232,13 @@ class QuintoAndarPropertyPage(WebPage):
 
     def to_item(self):
         item = QuintoAndarProperty(
-            code=self.url.split('/')[4],
+            code=self.response.url.split('/')[4],
             address=self.address,
             prices=self.prices,
             details=self.details,
             text_details=self.text_details,
             media=self.media,
-            url=self.url,
+            url=self.response.url,
         )
         return item
 
@@ -326,8 +330,8 @@ class VRZapPropertyHit:
         return {'id': hashlib.md5(serialized_data).hexdigest()}
 
 
-class VRZapListPage(WebPage):
-    def __init__(self, data: BodyJson):
+class VRZapListPage:
+    def __init__(self, data: dict):
         self.data = data
 
     @property
@@ -343,15 +347,16 @@ class VRZapListPage(WebPage):
     def property_urls(self):
         return [property.url for property in self.properties]
 
-    def to_item(self):
+    def to_item(self, site_url):
         for property in self.properties:
             item = VRZapProperty(
                 code=property.id,
+                published_at=property.listing.get('createdAt'),
                 address=property.address,
                 prices=list(property.prices),
                 details=property.details,
                 text_details=property.text_details,
                 media=property.media,
-                url=f'https://vivareal.com.br{property.url}'
+                url=urljoin(site_url, property.url)
             )
             yield item
