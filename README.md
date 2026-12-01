@@ -50,7 +50,7 @@ O campo `params` define os seguintes parâmetros de paginação:
   - Número de propriedades que será retornado na requisição. 
 
 Os crawlers usam as urls internas de cada site para extrair os dados ao invés de acessar a página de busca. 
-Atualmente as urls estão apontando para a cidade de **São Paulo**, para atualizar o local é preciso descobrir essa url interna ou o payload de dados enviado na requisição de cada site para a cidade desejada e atualizar o arquivo com os dados de requisição na pasta `data` com os valores desejados. 
+As configurações em `data` buscam aluguéis no **Rio de Janeiro**. Viva Real e ZAP usam o filtro da cidade. O QuintoAndar usa também uma área de mapa aproximada da Zona Sul. O monitor aplica os filtros de bairro, metragem e custo depois da coleta.
 
 Mais informações em:
 - https://docs.scrapy.org/en/latest/topics/developer-tools.html#the-network-tool
@@ -116,13 +116,15 @@ O monitor procura imóveis residenciais com **40 m² ou mais** e **custo mensal 
 
 Para receber avisos no celular sem depender do computador, use **Criar alerta** no [ZAP](https://ajuda.zapimoveis.com.br/s/article/criar-alerta-e-salvar-busca), no [Viva Real](https://www.vivareal.com.br/aluguel/rj/rio-de-janeiro/zona-sul/) e no [QuintoAndar](https://www.quintoandar.com.br/ajuda/artigo/como-funciona-a-busca-por-imovel-para-alugar-2PkMszVIrE8sDVDLxRO6zr). Se o filtro do portal limitar só o aluguel, confira o total com os encargos antes de marcar a visita. Se Horto não aparecer como bairro, procure pela região no mapa de Jardim Botânico.
 
-Os arquivos JSON incluídos no repositório consultam São Paulo. Para usar o crawler no Rio, forneça um JSON de uma fonte autorizada com os filtros de localização e a ordenação por data de publicação dessa fonte. O exemplo abaixo usa um arquivo Viva Real fornecido pelo operador. Execute os comandos em terminais separados com o `.env` carregado. Use um único processo de enfileiramento por portal e siga o intervalo permitido pela fonte.
+Use apenas fontes que autorizem a coleta automatizada. Para testar uma consulta, reduza `params.total_pages` a `1` no JSON do portal e execute os comandos abaixo com o `.env` carregado. O crawler e o monitor ficam em terminais separados.
 
 ```sh
 poetry run scrapy crawl viva_real
-poetry run python run_spider.py vr --config /caminho/rio-viva-real.json --every-minutes 15
+poetry run python run_spider.py vr
 poetry run python watch_rio.py --mac-notification
 ```
+
+Para repetir uma consulta autorizada, use `poetry run python run_spider.py vr --config data/viva_real.json --every-minutes 15` com um intervalo permitido pela fonte. O monitor ordena por data os anúncios já coletados. Para buscar primeiro os anúncios mais recentes no portal, a fonte precisa fornecer ordenação por publicação no arquivo de consulta.
 
 O monitor funciona também no terminal sem `--mac-notification`. Para QuintoAndar, usa o total publicado. Para Viva Real e ZAP, soma aluguel, condomínio e o IPTU anual informado dividido por 12. Valores ausentes impedem a confirmação do orçamento. O terminal mostra o link do anúncio junto do alerta.
 
